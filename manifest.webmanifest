@@ -1,0 +1,28 @@
+{
+  "name": "سوبر ستار — لعبة آدم",
+  "short_name": "سوبر ستار",
+  "description": "لعبة باتل رويال كرتونية ثلاثية الأبعاد للأطفال بالعربية: اختار شخصيتك وخريطتك، اركب الباص الطائر، نط بالمظلة واجمع مسدسات الفقاعات!",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1f9fff",
+  "theme_color": "#1f9fff",
+  "categories": ["games", "kids"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
