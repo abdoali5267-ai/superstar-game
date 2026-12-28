@@ -1,4 +1,4 @@
-const CACHE_NAME = 'superstar-v2';
+const CACHE_NAME = 'superstar-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './js/audio.js',
   './js/models.js',
   './js/world.js',
+  './js/adbridge.js',
   './js/game.js'
 ];
 

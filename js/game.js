@@ -2,7 +2,10 @@
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
 const angD = (a, b) => { let d = (b - a) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; return d; };
 const store = { get() { try { return JSON.parse(localStorage.getItem('ikhwat') || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem('ikhwat', JSON.stringify(o)); } catch (e) { } } };
-const cfg = Object.assign({ kid: 0, map: 'island', wait: 10, count: 12, level: 'easy', autoAim: true, autoFire: false, fx: true, sens: 1, quality: 'auto', wins: 0, best: 0 }, store.get());
+const KID_PRICE=[0,0,0,0,35,45,55,65,75,85,95,110], MAP_PRICE={island:0,candy:60,snow:90};
+const cfg = Object.assign({ kid: 0, map: 'island', wait: 10, count: 12, level: 'easy', autoAim: true, autoFire: false, fx: true, sens: 1, quality: 'auto', wins: 0, best: 0, coins: 20, uk: [0,1,2,3], um: ['island'] }, store.get());
+if(!Array.isArray(cfg.uk)) cfg.uk=[0,1,2,3]; if(!Array.isArray(cfg.um)) cfg.um=['island']; if(!cfg.uk.includes(cfg.kid)) cfg.kid=0; if(!cfg.um.includes(cfg.map)) cfg.map='island';
+const isKidOpen=i=>KID_PRICE[i]===0||cfg.uk.includes(i), isMapOpen=k=>MAP_PRICE[k]===0||cfg.um.includes(k);
 if (!MAPS[cfg.map]) cfg.map = 'island'; if (!KIDS[cfg.kid]) cfg.kid = 0;
 const save = () => store.set(cfg);
 const LEVEL = { easy: { hit: .68, dmg: .32, err: .17, cd: 2.3, att: 1, grace: 14 }, normal: { hit: .6, dmg: .55, err: .11, cd: 1.6, att: 2, grace: 9 }, hard: { hit: .55, dmg: .9, err: .06, cd: 1.15, att: 3, grace: 5 } };
@@ -54,7 +57,7 @@ class Actor {
 const living = () => S.actors.filter(a => a.alive()), vol = p => S.watch ? clamp(1.15 - Math.hypot(p.x - camPos.x, p.z - camPos.z) / 55, 0, 1) : 0;
 function clearRound() {
   S.actors.forEach(a => { scene.remove(a.kid.root); a.chute && scene.remove(a.chute); a.jail && scene.remove(a.jail); }); S.crates.forEach(dropCrate); S.buses.forEach(b => scene.remove(b.o.root)); S.fly && scene.remove(S.fly.o.root); S.box && scene.remove(S.box); S.menuG && scene.remove(S.menuG);
-  Object.assign(S, { actors: [], crates: [], buses: [], shots: [], fly: null, box: null, menuG: null, menuKid: null, zone: null, me: null, watch: null, tgt: null, over: 0 }); wall.visible = mark.visible = arrow.visible = false; balls.count = 0; Sfx.engine(false); $('tags').innerHTML = ''; $('feed').innerHTML = '';
+  Object.assign(S, { actors: [], crates: [], buses: [], shots: [], fly: null, box: null, menuG: null, menuKid: null, zone: null, me: null, watch: null, tgt: null, over: 0, paid: 0, doubled: 0, revived: 0 }); wall.visible = mark.visible = arrow.visible = false; balls.count = 0; Sfx.engine(false); $('tags').innerHTML = ''; $('feed').innerHTML = '';
 }
 const dropCrate = c => { scene.remove(c.m, c.ch, c.it, c.b); c.gone = true; };
 
@@ -264,7 +267,26 @@ function minimap() {
   if (a && a.st !== 'bus') { mx.save(); mx.translate(X(a.p.x), X(a.p.z)); mx.rotate(-(a.st === 'ground' ? camYaw : a.yaw)); mx.scale(k, k); mx.fillStyle = '#ff2f55'; mx.strokeStyle = '#fff'; mx.lineWidth = 5; mx.lineJoin = 'round'; mx.beginPath(); mx.moveTo(0, -21); mx.lineTo(15, 15); mx.lineTo(0, 7); mx.lineTo(-15, 15); mx.closePath(); mx.stroke(); mx.fill(); mx.restore(); }
 }
 const ORD = ['', 'الأول', 'التاني', 'التالت', 'الرابع', 'الخامس', 'السادس', 'السابع', 'التامن', 'التاسع', 'العاشر', 'الـ 11', 'الـ 12'];
-function result(win) { const a = S.me; if (!a) return; $('rt').textContent = win ? 'المركز الأول!' : 'المركز ' + ORD[a.rank || S.rank || 2]; $('rs').textContent = win ? 'إنت السوبر ستار! آخر واحد برّه الصندوق' : S.phase === 'end' && S.win ? 'الفايز: ' + S.win.n + '. شاطر! المرة الجاية هتبقى أحسن' : 'لعبت حلو! استنى إخواتك أو العب تاني'; $('rk').textContent = a.kills; $('rw').textContent = cfg.wins; $('trophy').style.display = win ? '' : 'none'; $('rface').src = icons['k' + a.i]; show('look', !win && S.phase === 'play'); $('res').className = win ? 'ov win' : 'ov'; show('res', true); view(); }
+function reviveMe() {
+  const a = S.me; if (!a || a.alive() || S.phase !== 'play') return;
+  if (a.jail) { scene.remove(a.jail); a.jail = null; }
+  a.st = 'ground'; a.hp = 100; a.sh = 60; a.jd = 0; a.jt = 0; S.over = 0; S.revived = 1; S.watch = a;
+  const z = S.zone; if (z && Math.hypot(a.p.x - z.x, a.p.z - z.z) > z.r * .85) { const [x, zz] = spot(z.nx, z.nz, Math.max(4, z.nr * .5)); a.p.set(x, world.h(x, zz), zz); }
+  if (a.gun) a.kid.weapon(a.gun);
+  show('res', false); ui(); hud(); view(); party({ x: a.p.x, y: a.p.y + 1.5, z: a.p.z }, 30, 6); toast('فرصة تانية! رجعت للساحة بدرع كامل', 2.6);
+}
+function result(win) {
+  const a = S.me; if (!a) return;
+  if (!S.paid) { const rnk = win ? 1 : (a.rank || S.rank || 6); S.paid = (win ? 15 : rnk <= 3 ? 8 : 4) + a.kills * 2; cfg.coins = (cfg.coins || 0) + S.paid; save(); }
+  $('rt').textContent = win ? 'المركز الأول!' : 'المركز ' + ORD[a.rank || S.rank || 2];
+  $('rs').textContent = win ? 'إنت السوبر ستار! آخر واحد برّه الصندوق' : S.phase === 'end' && S.win ? 'الفايز: ' + S.win.n + '. شاطر! المرة الجاية هتبقى أحسن' : 'لعبت حلو! تقدر تكمل بفرصة تانية أو تلعب تاني';
+  $('rk').textContent = a.kills; $('rc').textContent = S.doubled ? S.paid * 2 : S.paid; $('rw').textContent = cfg.wins;
+  $('trophy').style.display = win ? '' : 'none'; $('rface').src = icons['k' + a.i];
+  show('look', !win && S.phase === 'play');
+  show('revive', !win && !S.revived && S.phase === 'play' && living().length > 1);
+  show('dbl', !S.doubled && S.paid > 0);
+  $('res').className = win ? 'ov win' : 'ov'; show('res', true); view();
+}
 
 /* ---------- الإدخال ---------- */
 let touch = phone; const joy = { x: 0, y: 0, id: null, cx: 0, cy: 0 }; function joyEnd() { joy.id = null; joy.x = joy.y = 0; $('knob').style.transform = ''; $('base').style.transform = ''; }
@@ -293,9 +315,37 @@ const icons = {}; function shoot() {
   const s = new T.Scene(), c = new T.PerspectiveCamera(30, 1, .1, 50), n = 176; s.add(new T.HemisphereLight(0xffffff, 0xc9b8e8, .85)); const l = new T.DirectionalLight(0xffffff, .6); l.position.set(2, 3, 4); s.add(l); R3.setPixelRatio(1); R3.setSize(n, n, false); const q = document.createElement('canvas'); q.width = q.height = n; const x = q.getContext('2d'); const sh = (k, o, bg, look, pos) => { R3.setClearColor(lin(bg)); s.add(o); c.position.set(...pos); c.lookAt(...look); R3.render(s, c); x.drawImage(R3.domElement, 0, 0, n, n); icons[k] = q.toDataURL('image/png'); s.remove(o); };
   KIDS.forEach((k, i) => { const d = new Kid(i); d.root.rotation.y = -.28; sh('k' + i, d.root, ['#8fdcff', '#ffe27a', '#ffb8dc', '#c9f7c0', '#d9c8ff', '#ffd0a8'][i % 6], [0, 1.68, 0], [0, 1.85, 3.5]); }); for (const k in WEAPONS) { const m = new T.Mesh(wGeo[k], Mat.toy); m.rotation.set(.25, 1.2, 0); sh(k, m, '#ffffff', [.05, 0, 0], [0, .1, 2.7]); } R3.setClearColor(0x000000);
 }
-function buildMenu() { $('kids').innerHTML = KIDS.map((k, i) => `<button data-k="${i}" aria-label="${k.n}"><img src="${icons['k' + i]}" alt=""></button>`).join(''); $('maps').innerHTML = Object.entries(MAPS).map(([k, m]) => `<button data-m="${k}"><img src="img/${k}.jpg" alt=""><span>${m.n}</span></button>`).join(''); sel(); }
-function sel() { document.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === cfg.kid)); document.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === cfg.map)); $('kn').textContent = KIDS[cfg.kid].n; $('wins').textContent = cfg.wins; }
-$('kids').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sfx.init(); Sfx.play('jump'); cfg.kid = +b.dataset.k; save(); sel(); menu(); }; $('maps').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === cfg.map) return; Sfx.init(); Sfx.play('tap'); cfg.map = b.dataset.m; save(); sel(); flash(menu); };
+let unlkItem = null;
+function openUnlock(type, id, name, price) {
+  unlkItem = { type, id, name, price };
+  $('ut').textContent = 'فتح ' + name;
+  $('us').textContent = 'معاك ' + (cfg.coins || 0) + ' عملة • السعر ' + price + ' عملة أو افتح مجاناً بمشاهدة إعلان فيديو';
+  $('ubuy').textContent = 'شراء بـ 🪙 ' + price;
+  $('ubuy').disabled = (cfg.coins || 0) < price;
+  $('ubuy').style.opacity = (cfg.coins || 0) < price ? '.5' : '1';
+  show('unlk', true);
+}
+function finishUnlock() {
+  if (!unlkItem) return;
+  const u = unlkItem; unlkItem = null; show('unlk', false);
+  if (u.type === 'kid') { if (!cfg.uk.includes(u.id)) cfg.uk.push(u.id); cfg.kid = u.id; save(); buildMenu(); menu(); }
+  else { if (!cfg.um.includes(u.id)) cfg.um.push(u.id); cfg.map = u.id; save(); buildMenu(); flash(menu); }
+  Sfx.play('pick'); toast('مبروك! اتفتحت ' + u.name, 2.5);
+}
+$('ux').onclick = () => { unlkItem = null; show('unlk', false); };
+$('ubuy').onclick = () => { if (!unlkItem || (cfg.coins || 0) < unlkItem.price) return; cfg.coins -= unlkItem.price; finishUnlock(); };
+$('uad').onclick = () => { if (!unlkItem || !window.GameAds) return; GameAds.showReward(() => finishUnlock()); };
+$('adcoin').onclick = () => { Sfx.init(); if (!window.GameAds) return; GameAds.showReward(() => { cfg.coins = (cfg.coins || 0) + 25; save(); sel(); Sfx.play('pick'); GameAds.toast('مبروك! كسبت +25 عملة 🪙'); }); };
+$('revive').onclick = () => { if (!window.GameAds) return; GameAds.showReward(() => reviveMe()); };
+$('dbl').onclick = () => { if (!window.GameAds || S.doubled) return; GameAds.showReward(() => { S.doubled = 1; cfg.coins = (cfg.coins || 0) + S.paid; save(); $('rc').textContent = S.paid * 2; show('dbl', false); Sfx.play('pick'); GameAds.toast('ضاعفت عملات الجولة ×2! 🪙'); }); };
+function buildMenu() {
+  $('kids').innerHTML = KIDS.map((k, i) => { const op = isKidOpen(i); return `<button data-k="${i}" class="${op ? '' : 'locked'}" aria-label="${k.n}"><img src="${icons['k' + i]}" alt="">${op ? '' : `<span class="lockb">🔒${KID_PRICE[i]}</span>`}</button>`; }).join('');
+  $('maps').innerHTML = Object.entries(MAPS).map(([k, m]) => { const op = isMapOpen(k); return `<button data-m="${k}" class="${op ? '' : 'locked'}"><img src="img/${k}.jpg" alt="">${op ? '' : `<span class="lockb">🔒${MAP_PRICE[k]}</span>`}<span>${m.n}</span></button>`; }).join('');
+  sel();
+}
+function sel() { document.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === cfg.kid)); document.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === cfg.map)); $('kn').textContent = KIDS[cfg.kid].n; $('wins').textContent = cfg.wins; if ($('coins')) $('coins').textContent = cfg.coins || 0; }
+$('kids').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sfx.init(); const i = +b.dataset.k; if (!isKidOpen(i)) { Sfx.play('tap'); openUnlock('kid', i, KIDS[i].n, KID_PRICE[i]); return; } Sfx.play('jump'); cfg.kid = i; save(); sel(); menu(); };
+$('maps').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; Sfx.init(); const k = b.dataset.m; if (!isMapOpen(k)) { Sfx.play('tap'); openUnlock('map', k, MAPS[k].n, MAP_PRICE[k]); return; } if (k === cfg.map) return; Sfx.play('tap'); cfg.map = k; save(); sel(); flash(menu); };
 
 /* زر الرجوع في تطبيق أندرويد: يرجّع true لو اللعبة اتصرفت، وfalse لو المفروض التطبيق يقفل */
 window.appBack = () => { if (!$('set').hidden) { pause(false); return true; } if (S.phase === 'menu') return false; if (!$('res').hidden) { $('rhome').click(); return true; } pause(true); return true; };
